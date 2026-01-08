@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartBuy - Orçamentos</title>
+    <style>
+        :root { --primary: #2c3e50; --success: #28a745; --danger: #dc3545; --info: #17a2b8; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; padding: 15px; margin: 0; }
+        .container { max-width: 700px; margin: 0 auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        h2 { text-align: center; color: var(--primary); margin-top: 0; }
+        
+        .input-area { background: #fdfdfd; padding: 15px; border-radius: 10px; border: 1px solid #eee; margin-bottom: 20px; }
+        label { display: block; font-size: 12px; font-weight: bold; color: #666; margin-bottom: 3px; }
+        input, select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; font-size: 15px; }
+        
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        
+        .btn { width: 100%; border: none; padding: 12px; border-radius: 6px; font-weight: bold; cursor: pointer; transition: 0.3s; margin-bottom: 8px; color: white; }
+        .btn-add { background-color: var(--success); }
+        .btn-print { background-color: var(--primary); }
+        .btn-whatsapp { background-color: #25D366; }
+        .btn-clear { background-color: #f8f9fa; color: #333; border: 1px solid #ddd; font-size: 12px; padding: 5px; }
+
+        /* Estilo NOVO para o botão de excluir */
+        .btn-delete {
+            background-color: #ffcccc;
+            color: #cc0000;
+            border: 1px solid #ff9999;
+            border-radius: 4px;
+            cursor: pointer;
+            padding: 5px 10px;
+            transition: 0.2s;
+        }
+        .btn-delete:hover {
+            background-color: #dc3545;
+            color: white;
+        }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
+        th, td { padding: 12px 8px; text-align: left; border-bottom: 1px solid #eee; }
+        .caro { color: var(--danger); font-weight: bold; }
+        .barato { color: var(--success); font-weight: bold; }
+
+        .total-box { margin-top: 20px; padding: 20px; background: var(--primary); color: white; border-radius: 10px; text-align: center; font-size: 22px; }
+
+        @media print {
+            .input-area, .no-print { display: none !important; }
+            .container { box-shadow: none; padding: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>SmartBuy Orçamentos</h2>
+
+    <div class="input-area">
+        <label>🏢 Fornecedor</label>
+        <input type="text" id="fornecedor" placeholder="Ex: Leroy Merlin">
+
+        <div class="grid">
+            <div>
+                <label>📦 Produto</label>
+                <input type="text" id="produto" placeholder="Nome do item">
+            </div>
+            <div>
+                <label>📂 Categoria</label>
+                <select id="categoria">
+                    <option value="Geral">Geral</option>
+                    <option value="Material">Material</option>
+                    <option value="Mão de Obra">Mão de Obra</option>
+                    <option value="Ferramentas">Ferramentas</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div>
+                <label>📉 Preço Estoque (R$)</label>
+                <input type="number" id="custoEstoque" placeholder="0,00">
+            </div>
+            <div>
+                <label>💰 Preço Novo (R$)</label>
+                <input type="number" id="custoUnitario" placeholder="0,00">
+            </div>
+        </div>
+
+        <label>🔢 Quantidade</label>
+        <input type="number" id="quantidade" value="1">
+
+        <button class="btn btn-add" onclick="adicionarItem()">➕ ADICIONAR ITEM</button>
+        <button class="btn btn-whatsapp" onclick="compartilharWhatsApp()">💬 ENVIAR RESUMO (ZAP)</button>
+        <button class="btn btn-print" onclick="window.print()">🖨️ GERAR PDF / IMPRIMIR</button>
+        <button class="btn-clear" onclick="limparTudo()">🗑️ Limpar Todo o Orçamento</button>
+    </div>
+
+    <table id="tabelaItens">
+        <thead>
+            <tr>
+                <th>Item / Cat.</th>
+                <th>Comp.</th>
+                <th>Subtotal</th>
+                <th class="no-print">Ação</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <div class="total-box">
+        TOTAL: <span id="valorTotal">R$ 0,00</span>
+    </div>
+</div>
+
+<script>
+    let itens = JSON.parse(localStorage.getItem('orcamento_salvo')) || [];
+
+    // Carregar dados ao abrir a página
+    window.onload = renderizarTabela;
+
+    // Função auxiliar para formatar dinheiro no padrão Brasil
+    const formatarMoeda = (valor) => {
+        return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function adicionarItem() {
+        const forn = document.getElementById('fornecedor').value || "Não informado";
+        const prod = document.getElementById('produto').value;
+        const cat = document.getElementById('categoria').value;
+        const cEstoque = parseFloat(document.getElementById('custoEstoque').value) || 0;
+        const cUnit = parseFloat(document.getElementById('custoUnitario').value);
+        const qtd = parseFloat(document.getElementById('quantidade').value);
+
+        if (!prod || isNaN(cUnit)) {
+            alert("Preencha o produto e o valor unitário!");
+            return;
+        }
+
+        const novoItem = {
+            id: Date.now(),
+            fornecedor: forn,
+            produto: prod,
+            categoria: cat,
+            estoque: cEstoque,
+            atual: cUnit,
+            quantidade: qtd,
+            totalItem: cUnit * qtd
+        };
+
+        itens.push(novoItem);
+        salvarEDesenhar();
+        limparInputs();
+    }
+
+    function removerItem(id) {
+        if(confirm("Deseja remover este item?")) {
+            itens = itens.filter(item => item.id !== id);
+            salvarEDesenhar();
+        }
+    }
+
+    function salvarEDesenhar() {
+        localStorage.setItem('orcamento_salvo', JSON.stringify(itens));
+        renderizarTabela();
+    }
+
+    function renderizarTabela() {
+        const tbody = document.querySelector("#tabelaItens tbody");
+        tbody.innerHTML = "";
+        let somaTotal = 0;
+
+        itens.forEach(item => {
+            somaTotal += item.totalItem;
+            let status = "";
+            let icone = "";
+            if (item.estoque > 0) {
+                if (item.atual > item.estoque) { status = "caro"; icone = "🔺 "; }
+                else if (item.atual < item.estoque) { status = "barato"; icone = "🔻 "; }
+            }
+
+            const row = tbody.insertRow();
+            // Agora usando formatarMoeda() e removendo o "R$" hardcoded
+            row.innerHTML = `
+                <td><b>${item.produto}</b><br><small>${item.categoria} | ${item.fornecedor}</small></td>
+                <td class="${status}">${icone}${formatarMoeda(item.atual)}</td>
+                <td>${formatarMoeda(item.totalItem)}</td>
+                <td class="no-print"><button class="btn-delete" onclick="removerItem(${item.id})">🗑️</button></td>
+            `;
+        });
+
+        document.getElementById('valorTotal').innerText = formatarMoeda(somaTotal);
+    }
+
+    function compartilharWhatsApp() {
+        if (itens.length === 0) return alert("Adicione itens primeiro!");
+        
+        let texto = `*ORÇAMENTO - SMARTBUY*\n--------------------------\n`;
+        let total = 0;
+        itens.forEach(i => {
+            texto += `• ${i.produto} (${i.quantidade}x): ${formatarMoeda(i.totalItem)}\n`;
+            total += i.totalItem;
+        });
+        texto += `--------------------------\n*TOTAL: ${formatarMoeda(total)}*`;
+        
+        const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+        window.open(url, '_blank');
+    }
+
+    function limparTudo() {
+        if(confirm("Isso apagará todos os itens. Confirmar?")) {
+            itens = [];
+            salvarEDesenhar();
+        }
+    }
+
+    function limparInputs() {
+        document.getElementById('produto').value = "";
+        document.getElementById('custoEstoque').value = "";
+        document.getElementById('custoUnitario').value = "";
+        document.getElementById('produto').focus();
+    }
+</script>
+
+</body>
+</html>
